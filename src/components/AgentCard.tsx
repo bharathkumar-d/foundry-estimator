@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DEPLOYMENT_LABELS, HOSTED_TIERS, MODELS, getModel, type DeploymentType } from '../data/pricing'
-import { formatMoney } from '../lib/calculator'
+import { effectiveRates, formatMoney, monthlySessions } from '../lib/calculator'
 import type { AgentBreakdown, AgentConfig } from '../lib/types'
 import { NumberField, SelectField, SliderField, Toggle } from './fields'
 
@@ -19,11 +19,68 @@ export function AgentCard(props: {
   const [advanced, setAdvanced] = useState(
     agent.memory.enabled || agent.logicApps.enabled || agent.hostedRuntime.enabled || agent.evalOverheadPct > 0,
   )
+  const [showCompare, setShowCompare] = useState(false)
   const model = getModel(agent.modelId)
   const deployments = model ? (Object.keys(model.deployments) as DeploymentType[]) : []
   const runsMode = agent.workloadMode === 'runs'
 
   const set = (patch: Partial<AgentConfig>) => props.onChange({ ...agent, ...patch })
+
+  const fmt = (v: number) => formatMoney(v, props.currencySymbol, props.currencyRate)
+
+  const sessions = monthlySessions(agent)
+  const costPerSession = sessions > 0 ? breakdown.total / sessions : 0
+
+  const currentModelCost = breakdown.lines
+    .filter(l => l.category === 'model')
+    .reduce((acc, l) => acc + l.cost, 0)
+
+  const modelComparisons = useMemo(() => {
+    const monthlyTurns = sessions * agent.turnsPerSession
+    const mult = Math.max(1, agent.modelCallsPerTurn)
+    const tokensIn = monthlyTurns * agent.inputTokensPerTurn * mult
+    const tokensOut = monthlyTurns * agent.outputTokensPerTurn * mult
+
+    return MODELS.map(m => {
+      const dep: DeploymentType = m.deployments[agent.deployment]
+        ? agent.deployment
+        : (Object.keys(m.deployments)[0] as DeploymentType)
+      const rates = effectiveRates(m.id, dep, {})
+      if (!rates) return null
+      const cachedShare = rates.cachedInput !== undefined ? agent.cacheHitPct / 100 : 0
+      const modelCost =
+        (tokensIn * (1 - cachedShare) * rates.input +
+          tokensIn * cachedShare * (rates.cachedInput ?? rates.input) +
+          tokensOut * rates.output) / 1e6
+      const estimatedTotal = breakdown.total - currentModelCost + modelCost
+      return { model: m, modelCost, estimatedTotal, dep }
+    })
+      .filter(Boolean)
+      .sort((a, b) => a!.estimatedTotal - b!.estimatedTotal) as {
+        model: (typeof MODELS)[number]
+        modelCost: number
+        estimatedTotal: number
+        dep: DeploymentType
+      }[]
+  }, [agent, sessions, breakdown.total, currentModelCost])
+
+  const batchSavings = useMemo(() => {
+    if (agent.deployment === 'globalBatch' || !model?.deployments.globalBatch) return null
+    const batchRates = model.deployments.globalBatch
+    const monthlyTurns = sessions * agent.turnsPerSession
+    const mult = Math.max(1, agent.modelCallsPerTurn)
+    const tokensIn = monthlyTurns * agent.inputTokensPerTurn * mult
+    const tokensOut = monthlyTurns * agent.outputTokensPerTurn * mult
+    const cachedShare = batchRates.cachedInput !== undefined ? agent.cacheHitPct / 100 : 0
+    const batchModelCost =
+      (tokensIn * (1 - cachedShare) * batchRates.input +
+        tokensIn * cachedShare * (batchRates.cachedInput ?? batchRates.input) +
+        tokensOut * batchRates.output) / 1e6
+    const saving = currentModelCost - batchModelCost
+    const pct = currentModelCost > 0 ? (saving / currentModelCost) * 100 : 0
+    if (pct < 5) return null
+    return { saving, pct }
+  }, [agent, model, sessions, currentModelCost])
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -45,7 +102,7 @@ export function AgentCard(props: {
           aria-label="Agent name"
         />
         <span className="text-sm font-semibold tabular-nums text-azure-700">
-          {formatMoney(breakdown.total, props.currencySymbol, props.currencyRate)}/mo
+          {fmt(breakdown.total)}/mo
         </span>
         <button
           type="button"
@@ -111,6 +168,12 @@ export function AgentCard(props: {
             </div>
           )}
 
+          {batchSavings && (
+            <div className="-mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Global Batch deployment would save ~{fmt(batchSavings.saving)}/mo ({batchSavings.pct.toFixed(0)}% of model cost) for non-latency-sensitive workloads.
+            </div>
+          )}
+
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h4 className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Workload</h4>
@@ -158,7 +221,58 @@ export function AgentCard(props: {
             <p className="mt-2 text-xs text-slate-400">
               ≈ {breakdown.monthlyTurns.toLocaleString()} turns/mo · {(breakdown.totalTokensIn / 1e6).toFixed(1)}M tokens in · {(breakdown.totalTokensOut / 1e6).toFixed(1)}M out
               {agent.modelCallsPerTurn > 1 && ` · ${agent.modelCallsPerTurn} model calls/turn`}
+              {costPerSession > 0 && ` · ${fmt(costPerSession)} / ${runsMode ? 'run' : 'session'}`}
             </p>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowCompare(!showCompare)}
+              className="mb-2 flex items-center gap-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" className={`transition-transform ${showCompare ? 'rotate-90' : ''}`}>
+                <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              Compare models
+            </button>
+            {showCompare && (
+              <div className="overflow-x-auto rounded-lg border border-slate-100">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-400">
+                      <th className="py-1.5 pl-3 pr-2 font-medium">Model</th>
+                      <th className="py-1.5 pr-2 font-medium">Deployment</th>
+                      <th className="py-1.5 pr-2 text-right font-medium">Est. total/mo</th>
+                      <th className="py-1.5 pr-3 text-right font-medium">vs. current</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-slate-700">
+                    {modelComparisons.map(({ model: m, estimatedTotal, dep }) => {
+                      const isCurrent = m.id === agent.modelId
+                      const diff = estimatedTotal - breakdown.total
+                      return (
+                        <tr
+                          key={m.id}
+                          className={`border-t border-slate-50 ${isCurrent ? 'bg-azure-50' : 'hover:bg-slate-50'}`}
+                        >
+                          <td className="py-1.5 pl-3 pr-2 font-medium">
+                            {m.name}
+                            {isCurrent && <span className="ml-1.5 rounded-full bg-azure-100 px-1.5 py-0.5 text-azure-700">current</span>}
+                          </td>
+                          <td className="py-1.5 pr-2 text-slate-500">{DEPLOYMENT_LABELS[dep]}</td>
+                          <td className="py-1.5 pr-2 text-right tabular-nums">{fmt(estimatedTotal)}</td>
+                          <td className={`py-1.5 pr-3 text-right tabular-nums font-medium ${isCurrent ? 'text-slate-400' : diff < 0 ? 'text-emerald-600' : 'text-slate-500'}`}>
+                            {isCurrent ? '—' : (diff < 0 ? '' : '+') + fmt(diff)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <p className="px-3 py-2 text-xs text-slate-400">Model-token cost estimated with your current workload settings; tool, runtime, and service costs are unchanged.</p>
+              </div>
+            )}
           </div>
 
           <div>

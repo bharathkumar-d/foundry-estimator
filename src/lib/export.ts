@@ -1,5 +1,33 @@
 import type { ScenarioBreakdown } from './types'
 
+export function breakdownToJson(b: ScenarioBreakdown): string {
+  return JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    grandTotal: round(b.grandTotal, 4),
+    agentsTotal: round(b.agentsTotal, 4),
+    servicesTotal: round(b.servicesTotal, 4),
+    agents: b.agents.map(a => ({
+      name: a.agentName,
+      total: round(a.total, 4),
+      monthlyTurns: a.monthlyTurns,
+      totalTokensIn: a.totalTokensIn,
+      totalTokensOut: a.totalTokensOut,
+      lines: a.lines.map(l => ({ ...l, qty: round(l.qty, 6), cost: round(l.cost, 4) })),
+    })),
+    serviceLines: b.serviceLines.map(l => ({ ...l, cost: round(l.cost, 4) })),
+  }, null, 2)
+}
+
+export function downloadJson(b: ScenarioBreakdown): void {
+  const blob = new Blob([breakdownToJson(b)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'foundry-agent-estimate.json'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export function breakdownToCsv(b: ScenarioBreakdown): string {
   const rows: string[][] = [
     ['Agent / Section', 'Category', 'Line item', 'Quantity', 'Unit', 'Rate (USD)', 'Monthly cost (USD)'],
