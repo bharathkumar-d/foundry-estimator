@@ -5,7 +5,6 @@
       "name": "foundry-estimator",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "cwd": "C:\\Bharath\\AI\\Code\\foundry-estimator",
       "port": 5173
     }
   ]
