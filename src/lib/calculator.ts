@@ -10,16 +10,27 @@ import type {
 } from './types'
 
 const DAYS_PER_MONTH = 30.4
+// Memory read/write traffic is generation-heavy on writes; approximate split
+const MEMORY_INPUT_SHARE = 0.7
 
 export function effectiveRates(
   modelId: string,
   deployment: AgentConfig['deployment'],
   overrides: RateOverrides,
+  useLongContext = false,
 ): TokenRates | undefined {
-  const base = getModel(modelId)?.deployments[deployment]
+  const model = getModel(modelId)
+  if (useLongContext && model?.longContext) return model.longContext.rates
+  const base = model?.deployments[deployment]
   if (!base) return undefined
   const o = overrides[modelId]?.[deployment]
   return { ...base, ...o }
+}
+
+export function monthlySessions(agent: AgentConfig): number {
+  return agent.workloadMode === 'runs'
+    ? agent.runsPerMonth
+    : agent.users * agent.sessionsPerUserPerMonth
 }
 
 export function calculateAgent(
@@ -28,14 +39,15 @@ export function calculateAgent(
   overrides: RateOverrides,
 ): AgentBreakdown {
   const lines: CostLine[] = []
-  const monthlySessions = agent.users * agent.sessionsPerUserPerMonth
-  const monthlyTurns = monthlySessions * agent.turnsPerSession
+  const sessions = monthlySessions(agent)
+  const monthlyTurns = sessions * agent.turnsPerSession
+  const callMultiplier = Math.max(1, agent.modelCallsPerTurn)
 
   const toolCalls = (u: { enabled: boolean; pctOfTurns: number }) =>
     u.enabled ? monthlyTurns * (u.pctOfTurns / 100) : 0
 
   const ciCalls = agent.codeInterpreter.enabled
-    ? monthlySessions * (agent.codeInterpreter.pctOfTurns / 100)
+    ? sessions * (agent.codeInterpreter.pctOfTurns / 100)
     : 0
   const fsCalls = toolCalls(agent.fileSearch)
   const bingCalls = toolCalls(agent.bingGrounding)
@@ -43,11 +55,18 @@ export function calculateAgent(
   // Tool results are fed back to the model as additional input tokens
   const extraInputTokens = (fsCalls + bingCalls + ciCalls) * agent.extraTokensPerToolCall
 
-  const tokensIn = monthlyTurns * agent.inputTokensPerTurn + extraInputTokens
-  const tokensOut = monthlyTurns * agent.outputTokensPerTurn
+  const memTokens = agent.memory.enabled ? monthlyTurns * agent.memory.tokensPerTurn : 0
+  const tokensIn =
+    monthlyTurns * agent.inputTokensPerTurn * callMultiplier +
+    extraInputTokens +
+    memTokens * MEMORY_INPUT_SHARE
+  const tokensOut =
+    monthlyTurns * agent.outputTokensPerTurn * callMultiplier +
+    memTokens * (1 - MEMORY_INPUT_SHARE)
 
-  const rates = effectiveRates(agent.modelId, agent.deployment, overrides)
-  const modelName = getModel(agent.modelId)?.name ?? agent.modelId
+  const useLong = agent.useLongContext && !!getModel(agent.modelId)?.longContext
+  const rates = effectiveRates(agent.modelId, agent.deployment, overrides, useLong)
+  const modelName = (getModel(agent.modelId)?.name ?? agent.modelId) + (useLong ? ' (long context)' : '')
 
   if (rates) {
     const cachedRate = rates.cachedInput
@@ -60,6 +79,15 @@ export function calculateAgent(
       lines.push(line(agent, 'model', `${modelName} — cached input tokens`, cachedTokens / 1e6, '1M tokens', cachedRate))
     }
     lines.push(line(agent, 'model', `${modelName} — output tokens`, tokensOut / 1e6, '1M tokens', rates.output))
+
+    if (agent.evalOverheadPct > 0) {
+      const modelSubtotal = sum(lines.filter(l => l.category === 'model'))
+      lines.push(line(agent, 'model', 'Evaluation / grader overhead', agent.evalOverheadPct / 100, '× model cost', modelSubtotal))
+    }
+  }
+
+  if (agent.memory.enabled && agent.memory.embeddingTokensPerTurn > 0) {
+    lines.push(line(agent, 'tool', 'Memory — embeddings', (monthlyTurns * agent.memory.embeddingTokensPerTurn) / 1e6, '1M tokens', agent.memory.embeddingRate))
   }
 
   if (ciCalls > 0) {
@@ -76,6 +104,15 @@ export function calculateAgent(
   }
   if (bingCalls > 0) {
     lines.push(line(agent, 'tool', 'Grounding with Bing Search', bingCalls / 1000, '1K transactions', toolRates.bingGroundingPer1K))
+  }
+  if (agent.logicApps.enabled && agent.logicApps.actionsPerTurn > 0) {
+    lines.push(line(agent, 'tool', 'Logic Apps connector actions', (monthlyTurns * agent.logicApps.actionsPerTurn) / 1000, '1K actions', toolRates.logicAppsPer1KActions))
+  }
+
+  if (agent.hostedRuntime.enabled) {
+    const h = agent.hostedRuntime
+    lines.push(line(agent, 'runtime', `Hosted agent compute — ${h.vCPU} vCPU`, h.vCPU * h.sessionHoursPerMonth, 'vCPU-hours', toolRates.hostedVCpuPerHour))
+    lines.push(line(agent, 'runtime', `Hosted agent memory — ${h.memGiB} GiB`, h.memGiB * h.sessionHoursPerMonth, 'GiB-hours', toolRates.hostedMemGiBPerHour))
   }
 
   return {

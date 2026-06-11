@@ -7,6 +7,7 @@ import type { Scenario, ScenarioBreakdown } from '../lib/types'
 const CATEGORY_COLORS: Record<string, string> = {
   model: 'bg-azure-600',
   tool: 'bg-emerald-500',
+  runtime: 'bg-violet-500',
   service: 'bg-amber-500',
 }
 
@@ -21,9 +22,9 @@ export function ResultsPanel(props: {
 
   const fmt = (v: number) => formatMoney(v, scenario.currencySymbol, scenario.currencyRate)
 
-  const byCategory = { model: 0, tool: 0, service: b.servicesTotal }
+  const byCategory = { model: 0, tool: 0, runtime: 0, service: b.servicesTotal }
   for (const a of b.agents) {
-    for (const l of a.lines) byCategory[l.category as 'model' | 'tool'] += l.cost
+    for (const l of a.lines) byCategory[l.category as 'model' | 'tool' | 'runtime'] += l.cost
   }
   const total = Math.max(b.grandTotal, 1e-9)
 
@@ -52,7 +53,7 @@ export function ResultsPanel(props: {
         <p className="text-xs text-slate-400">≈ {fmt(b.grandTotal * 12)} / year · estimates only, not a quote</p>
 
         <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Cost split by category">
-          {(['model', 'tool', 'service'] as const).map(c =>
+          {(['model', 'tool', 'runtime', 'service'] as const).map(c =>
             byCategory[c] > 0 ? (
               <div key={c} className={CATEGORY_COLORS[c]} style={{ width: `${(byCategory[c] / total) * 100}%` }} title={`${c}: ${fmt(byCategory[c])}`} />
             ) : null,
@@ -61,6 +62,7 @@ export function ResultsPanel(props: {
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
           <Legend color="bg-azure-600" label={`Model inference ${fmt(byCategory.model)}`} />
           <Legend color="bg-emerald-500" label={`Agent tools ${fmt(byCategory.tool)}`} />
+          {byCategory.runtime > 0 && <Legend color="bg-violet-500" label={`Hosted runtime ${fmt(byCategory.runtime)}`} />}
           <Legend color="bg-amber-500" label={`Services ${fmt(byCategory.service)}`} />
         </div>
 

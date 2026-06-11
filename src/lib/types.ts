@@ -11,8 +11,12 @@ export interface AgentConfig {
   name: string
   modelId: string
   deployment: DeploymentType
+  /** 'users': traffic = users × sessions; 'runs': headless/workflow traffic = runs/month */
+  workloadMode: 'users' | 'runs'
   users: number
   sessionsPerUserPerMonth: number
+  /** Sessions per month when workloadMode is 'runs' */
+  runsPerMonth: number
   turnsPerSession: number
   /** Avg tokens sent per turn: system prompt + history + user message + knowledge context */
   inputTokensPerTurn: number
@@ -20,11 +24,36 @@ export interface AgentConfig {
   outputTokensPerTurn: number
   /** Percent of input tokens served from prompt cache (0–100) */
   cacheHitPct: number
+  /** Model invocations per turn — orchestrator + connected agents / workflow steps (≥1) */
+  modelCallsPerTurn: number
+  /** Bill at the model's long-context premium tier (if the model has one) */
+  useLongContext: boolean
   codeInterpreter: ToolUsage
   fileSearch: ToolUsage & { storageGB: number }
   bingGrounding: ToolUsage
   /** Extra input tokens round-tripped back to the model per tool call (tool results) */
   extraTokensPerToolCall: number
+  /** Long-term memory (preview): billed via underlying chat + embedding models */
+  memory: {
+    enabled: boolean
+    /** Memory read/write model tokens per turn (billed ~70% input / 30% output) */
+    tokensPerTurn: number
+    embeddingTokensPerTurn: number
+    /** USD per 1M embedding tokens */
+    embeddingRate: number
+  }
+  /** Logic Apps connector actions invoked by the agent */
+  logicApps: { enabled: boolean; actionsPerTurn: number }
+  /** Extra model-token cost from evaluations / grader models, as % of model cost */
+  evalOverheadPct: number
+  /** Hosted agent (bring-your-own-code) compute, billed during active sessions */
+  hostedRuntime: {
+    enabled: boolean
+    vCPU: number
+    memGiB: number
+    /** Total active session-hours per month across all concurrent sessions */
+    sessionHoursPerMonth: number
+  }
 }
 
 export interface ServiceLine {
@@ -49,7 +78,7 @@ export interface Scenario {
   currencySymbol: string
 }
 
-export type CostCategory = 'model' | 'tool' | 'service'
+export type CostCategory = 'model' | 'tool' | 'runtime' | 'service'
 
 export interface CostLine {
   agentId?: string

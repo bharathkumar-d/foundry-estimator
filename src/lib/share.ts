@@ -1,4 +1,5 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string'
+import { normalizeScenario } from './normalize'
 import type { Scenario } from './types'
 
 export function encodeScenario(scenario: Scenario): string {
@@ -11,7 +12,7 @@ export function decodeScenario(encoded: string): Scenario | null {
     if (!json) return null
     const parsed = JSON.parse(json) as Scenario
     if (!Array.isArray(parsed.agents)) return null
-    return parsed
+    return normalizeScenario(parsed)
   } catch {
     return null
   }

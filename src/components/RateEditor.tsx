@@ -15,6 +15,9 @@ const TOOL_RATE_LABELS: Record<keyof ToolRates, string> = {
   fileSearchFreeGB: 'File Search free allowance (GB)',
   fileSearchPer1KCalls: 'File Search calls ($/1K)',
   bingGroundingPer1K: 'Bing grounding ($/1K transactions)',
+  logicAppsPer1KActions: 'Logic Apps actions ($/1K)',
+  hostedVCpuPerHour: 'Hosted runtime ($/vCPU-hour)',
+  hostedMemGiBPerHour: 'Hosted runtime ($/GiB-hour)',
 }
 
 export function RateEditor(props: {

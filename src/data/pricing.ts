@@ -36,6 +36,8 @@ export interface ModelPricing {
   name: string
   family: string
   deployments: Partial<Record<DeploymentType, TokenRates>>
+  /** Premium tier applied when requests exceed the model's standard context window */
+  longContext?: { thresholdK: number; rates: TokenRates }
   note?: string
 }
 
@@ -178,6 +180,60 @@ export const MODELS: ModelPricing[] = [
     },
     note: 'Reasoning tokens are billed as output tokens',
   },
+  // Partner models sold through Foundry Models (Marketplace-billed; Global
+  // Standard only). List prices change often — verify before relying on them.
+  {
+    id: 'claude-opus-4.6', name: 'Claude Opus 4.6', family: 'Anthropic Claude',
+    deployments: { global: { input: 5, cachedInput: 0.5, output: 25 } },
+    longContext: { thresholdK: 200, rates: { input: 10, cachedInput: 1, output: 37.5 } },
+  },
+  {
+    id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', family: 'Anthropic Claude',
+    deployments: { global: { input: 3, cachedInput: 0.3, output: 15 } },
+    longContext: { thresholdK: 200, rates: { input: 6, cachedInput: 0.6, output: 22.5 } },
+  },
+  {
+    id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5', family: 'Anthropic Claude',
+    deployments: { global: { input: 1, cachedInput: 0.1, output: 5 } },
+  },
+  {
+    id: 'grok-4', name: 'Grok 4', family: 'xAI Grok',
+    deployments: { global: { input: 3, cachedInput: 0.75, output: 15 } },
+  },
+  {
+    id: 'grok-4.1-fast', name: 'Grok 4.1 Fast', family: 'xAI Grok',
+    deployments: { global: { input: 0.2, cachedInput: 0.05, output: 0.5 } },
+    note: 'High-throughput non-reasoning workloads',
+  },
+  {
+    id: 'llama-3.3-70b', name: 'Llama 3.3 70B Instruct', family: 'Meta Llama',
+    deployments: { global: { input: 0.59, output: 0.79 } },
+  },
+  {
+    id: 'mistral-large-2411', name: 'Mistral Large 24.11', family: 'Mistral AI',
+    deployments: { global: { input: 2, output: 6 } },
+  },
+  {
+    id: 'mistral-small', name: 'Mistral Small 25.03', family: 'Mistral AI',
+    deployments: { global: { input: 0.1, output: 0.3 } },
+  },
+  {
+    id: 'deepseek-r1', name: 'DeepSeek-R1', family: 'DeepSeek',
+    deployments: { global: { input: 1.35, output: 5.4 } },
+    note: 'Reasoning tokens are billed as output tokens',
+  },
+  {
+    id: 'deepseek-v3', name: 'DeepSeek-V3 (0324)', family: 'DeepSeek',
+    deployments: { global: { input: 1.14, output: 4.56 } },
+  },
+  {
+    id: 'phi-4', name: 'Phi-4', family: 'Microsoft Phi',
+    deployments: { global: { input: 0.125, output: 0.5 } },
+  },
+  {
+    id: 'phi-4-mini', name: 'Phi-4-mini', family: 'Microsoft Phi',
+    deployments: { global: { input: 0.07, output: 0.23 } },
+  },
 ]
 
 export interface EmbeddingModelPricing {
@@ -204,6 +260,12 @@ export interface ToolRates {
   fileSearchPer1KCalls: number
   /** USD per 1,000 Grounding with Bing Search transactions */
   bingGroundingPer1K: number
+  /** USD per 1,000 Logic Apps connector actions (Consumption plan) */
+  logicAppsPer1KActions: number
+  /** USD per vCPU-hour of hosted-agent compute during active sessions */
+  hostedVCpuPerHour: number
+  /** USD per GiB-hour of hosted-agent memory during active sessions */
+  hostedMemGiBPerHour: number
 }
 
 export const DEFAULT_TOOL_RATES: ToolRates = {
@@ -212,7 +274,20 @@ export const DEFAULT_TOOL_RATES: ToolRates = {
   fileSearchFreeGB: 1,
   fileSearchPer1KCalls: 2.5,
   bingGroundingPer1K: 35,
+  // Standard connector actions ($0.000125/action); built-in actions are cheaper
+  logicAppsPer1KActions: 0.125,
+  // Hosted agents are in preview without a published meter — defaults mirror
+  // serverless container compute list prices (active usage). Edit as needed.
+  hostedVCpuPerHour: 0.0864,
+  hostedMemGiBPerHour: 0.0108,
 }
+
+/** Hosted-agent compute tiers (CPU/memory pairs offered by the platform) */
+export const HOSTED_TIERS = [
+  { vCPU: 0.5, memGiB: 1 },
+  { vCPU: 1, memGiB: 2 },
+  { vCPU: 2, memGiB: 4 },
+]
 
 export interface ServiceCatalogItem {
   id: string

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DEPLOYMENT_LABELS, MODELS, getModel, type DeploymentType } from '../data/pricing'
+import { DEPLOYMENT_LABELS, HOSTED_TIERS, MODELS, getModel, type DeploymentType } from '../data/pricing'
 import { formatMoney } from '../lib/calculator'
 import type { AgentBreakdown, AgentConfig } from '../lib/types'
 import { NumberField, SelectField, SliderField, Toggle } from './fields'
@@ -16,8 +16,12 @@ export function AgentCard(props: {
 }) {
   const { agent, breakdown } = props
   const [open, setOpen] = useState(true)
+  const [advanced, setAdvanced] = useState(
+    agent.memory.enabled || agent.logicApps.enabled || agent.hostedRuntime.enabled || agent.evalOverheadPct > 0,
+  )
   const model = getModel(agent.modelId)
   const deployments = model ? (Object.keys(model.deployments) as DeploymentType[]) : []
+  const runsMode = agent.workloadMode === 'runs'
 
   const set = (patch: Partial<AgentConfig>) => props.onChange({ ...agent, ...patch })
 
@@ -74,7 +78,7 @@ export function AgentCard(props: {
                 const dep = m && !m.deployments[agent.deployment]
                   ? (Object.keys(m.deployments)[0] as DeploymentType)
                   : agent.deployment
-                set({ modelId, deployment: dep })
+                set({ modelId, deployment: dep, useLongContext: false })
               }}
             >
               {[...new Set(MODELS.map(m => m.family))].map(family => (
@@ -96,21 +100,64 @@ export function AgentCard(props: {
             </SelectField>
           </div>
           {model?.note && <p className="-mt-3 text-xs text-slate-400">{model.note}</p>}
+          {model?.longContext && (
+            <div className="-mt-2">
+              <Toggle
+                label={`Long-context tier (> ${model.longContext.thresholdK}K input tokens)`}
+                checked={agent.useLongContext}
+                onChange={useLongContext => set({ useLongContext })}
+                hint="Bills all tokens at the premium long-context rates"
+              />
+            </div>
+          )}
 
           <div>
-            <h4 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">Workload</h4>
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Workload</h4>
+              <div className="flex rounded-md border border-slate-200 p-0.5 text-xs" role="group" aria-label="Workload mode">
+                <button
+                  type="button"
+                  onClick={() => set({ workloadMode: 'users' })}
+                  className={`rounded px-2 py-0.5 font-medium ${!runsMode ? 'bg-azure-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}
+                >
+                  User-driven
+                </button>
+                <button
+                  type="button"
+                  onClick={() => set({ workloadMode: 'runs' })}
+                  title="Headless / workflow traffic measured in runs instead of users"
+                  className={`rounded px-2 py-0.5 font-medium ${runsMode ? 'bg-azure-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}
+                >
+                  Run-driven
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-3 gap-3">
-              <NumberField label="Users" value={agent.users} onChange={v => set({ users: v })} />
-              <NumberField label="Sessions / user / mo" value={agent.sessionsPerUserPerMonth} onChange={v => set({ sessionsPerUserPerMonth: v })} />
-              <NumberField label="Turns / session" value={agent.turnsPerSession} onChange={v => set({ turnsPerSession: v })} title="One turn = one user message + one agent response" />
+              {runsMode ? (
+                <NumberField label="Runs / month" value={agent.runsPerMonth} onChange={v => set({ runsPerMonth: v })} step={100} title="One run = one workflow execution or processed item" />
+              ) : (
+                <>
+                  <NumberField label="Users" value={agent.users} onChange={v => set({ users: v })} />
+                  <NumberField label="Sessions / user / mo" value={agent.sessionsPerUserPerMonth} onChange={v => set({ sessionsPerUserPerMonth: v })} />
+                </>
+              )}
+              <NumberField label={runsMode ? 'Turns / run' : 'Turns / session'} value={agent.turnsPerSession} onChange={v => set({ turnsPerSession: v })} title="One turn = one request + one agent response" />
               <NumberField label="Input tokens / turn" value={agent.inputTokensPerTurn} onChange={v => set({ inputTokensPerTurn: v })} step={100} title="System prompt + conversation history + user message + retrieved context" />
               <NumberField label="Output tokens / turn" value={agent.outputTokensPerTurn} onChange={v => set({ outputTokensPerTurn: v })} step={50} title="Response tokens; for reasoning models include reasoning tokens" />
+              <NumberField
+                label="Model calls / turn"
+                value={agent.modelCallsPerTurn}
+                onChange={v => set({ modelCallsPerTurn: v })}
+                min={1}
+                title="Orchestrator + connected agents / workflow steps invoked per turn — each consumes its own tokens"
+              />
               <div className="col-span-1">
                 <SliderField label="Prompt cache hit" value={agent.cacheHitPct} onChange={v => set({ cacheHitPct: v })} />
               </div>
             </div>
             <p className="mt-2 text-xs text-slate-400">
               ≈ {breakdown.monthlyTurns.toLocaleString()} turns/mo · {(breakdown.totalTokensIn / 1e6).toFixed(1)}M tokens in · {(breakdown.totalTokensOut / 1e6).toFixed(1)}M out
+              {agent.modelCallsPerTurn > 1 && ` · ${agent.modelCallsPerTurn} model calls/turn`}
             </p>
           </div>
 
@@ -189,6 +236,117 @@ export function AgentCard(props: {
                 </div>
               )}
             </div>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setAdvanced(!advanced)}
+              className="mb-2 flex items-center gap-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" className={`transition-transform ${advanced ? 'rotate-90' : ''}`}>
+                <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              Advanced — memory, connectors, runtime, evaluations
+            </button>
+            {advanced && (
+              <div className="flex flex-col gap-3">
+                <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                  <Toggle
+                    label="Long-term memory (preview)"
+                    checked={agent.memory.enabled}
+                    onChange={enabled => set({ memory: { ...agent.memory, enabled } })}
+                    hint="Billed via the underlying chat + embedding models you configure"
+                  />
+                  {agent.memory.enabled && (
+                    <div className="mt-3 grid grid-cols-3 gap-3">
+                      <NumberField
+                        label="Memory model tokens / turn"
+                        value={agent.memory.tokensPerTurn}
+                        onChange={tokensPerTurn => set({ memory: { ...agent.memory, tokensPerTurn } })}
+                        step={100}
+                        title="Extraction + recall tokens, billed at the agent model's rates (≈70% input / 30% output)"
+                      />
+                      <NumberField
+                        label="Embedding tokens / turn"
+                        value={agent.memory.embeddingTokensPerTurn}
+                        onChange={embeddingTokensPerTurn => set({ memory: { ...agent.memory, embeddingTokensPerTurn } })}
+                        step={100}
+                      />
+                      <NumberField
+                        label="Embedding rate"
+                        value={agent.memory.embeddingRate}
+                        onChange={embeddingRate => set({ memory: { ...agent.memory, embeddingRate } })}
+                        step={0.01}
+                        suffix="$/1M"
+                        title="text-embedding-3-small ≈ $0.02, -3-large ≈ $0.13"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                  <Toggle
+                    label="Logic Apps connector actions"
+                    checked={agent.logicApps.enabled}
+                    onChange={enabled => set({ logicApps: { ...agent.logicApps, enabled } })}
+                    hint="Consumption-plan actions triggered by the agent (Outlook, ServiceNow, custom APIs…)"
+                  />
+                  {agent.logicApps.enabled && (
+                    <div className="mt-3 grid grid-cols-3 gap-3">
+                      <NumberField
+                        label="Actions / turn"
+                        value={agent.logicApps.actionsPerTurn}
+                        onChange={actionsPerTurn => set({ logicApps: { ...agent.logicApps, actionsPerTurn } })}
+                        step={1}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                  <Toggle
+                    label="Hosted agent runtime (preview)"
+                    checked={agent.hostedRuntime.enabled}
+                    onChange={enabled => set({ hostedRuntime: { ...agent.hostedRuntime, enabled } })}
+                    hint="Bring-your-own-code agents: CPU + memory billed during active sessions"
+                  />
+                  {agent.hostedRuntime.enabled && (
+                    <div className="mt-3 grid grid-cols-3 gap-3">
+                      <SelectField
+                        label="Compute tier"
+                        value={String(agent.hostedRuntime.vCPU)}
+                        onChange={v => {
+                          const tier = HOSTED_TIERS.find(t => t.vCPU === Number(v)) ?? HOSTED_TIERS[1]
+                          set({ hostedRuntime: { ...agent.hostedRuntime, vCPU: tier.vCPU, memGiB: tier.memGiB } })
+                        }}
+                      >
+                        {HOSTED_TIERS.map(t => (
+                          <option key={t.vCPU} value={t.vCPU}>{t.vCPU} vCPU / {t.memGiB} GiB</option>
+                        ))}
+                      </SelectField>
+                      <NumberField
+                        label="Active session-hours / mo"
+                        value={agent.hostedRuntime.sessionHoursPerMonth}
+                        onChange={sessionHoursPerMonth => set({ hostedRuntime: { ...agent.hostedRuntime, sessionHoursPerMonth } })}
+                        step={10}
+                        title="Total hours of active sessions across all concurrent sandboxes (15-min idle timeout)"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                  <SliderField
+                    label="Evaluation / grader overhead"
+                    value={agent.evalOverheadPct}
+                    onChange={evalOverheadPct => set({ evalOverheadPct })}
+                    max={50}
+                  />
+                  <p className="mt-1 text-xs text-slate-400">Extra model-token spend from continuous evaluations and LLM graders, as % of this agent's model cost</p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

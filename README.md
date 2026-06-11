@@ -8,12 +8,15 @@ An unofficial, community-built cost estimator for agents running on **Microsoft 
 
 | Category | Line items |
 | --- | --- |
-| **Model inference** | Input / cached-input / output tokens per model (GPT-5.x, GPT-4.x, o-series) × deployment type (Global, Data Zone, Regional, Batch) |
-| **Agent tools** | Code Interpreter sessions, File Search calls + vector storage, Grounding with Bing Search |
+| **Model inference** | Input / cached-input / output tokens per model (GPT-5.x, GPT-4.x, o-series, Claude, Grok, Llama, Mistral, DeepSeek, Phi) × deployment type (Global, Data Zone, Regional, Batch), incl. long-context premium tiers |
+| **Agent tools** | Code Interpreter sessions, File Search calls + vector storage, Grounding with Bing Search, Logic Apps connector actions |
+| **Memory & workflows** | Long-term memory (chat + embedding tokens), connected agents / workflow steps via a model-calls-per-turn multiplier, evaluation/grader overhead |
+| **Hosted runtime** | Bring-your-own-code agents: vCPU + GiB billed per active session-hour |
 | **Supporting services** | Azure AI Search, Cosmos DB, Blob Storage, Container Apps, Log Analytics, API Management, custom items |
 
-Features: multiple agents per scenario, workload presets, every rate editable, currency conversion,
-CSV export, and shareable URLs (the whole configuration is compressed into the link hash).
+Features: multiple agents per scenario, user-driven or run-driven (headless/workflow) traffic modes,
+workload presets, every rate editable, currency conversion, CSV export, and shareable URLs
+(the whole configuration is compressed into the link hash; v1 links migrate automatically).
 
 ## Run it
 
