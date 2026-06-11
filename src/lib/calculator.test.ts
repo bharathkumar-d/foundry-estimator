@@ -67,6 +67,26 @@ describe('calculateAgent — model tokens', () => {
     // 5M × 3 + 1.5M × 15 = 15 + 22.50 = 37.50
     expect(b.total).toBeCloseTo(37.5, 6)
   })
+
+  it('prices custom models from customRates, including the cached split', () => {
+    const agent: AgentConfig = {
+      ...baseAgent,
+      modelId: 'custom',
+      cacheHitPct: 20,
+      customRates: { name: 'My fine-tune', input: 4, cachedInput: 1, output: 12 },
+    }
+    const b = calculateAgent(agent, DEFAULT_TOOL_RATES, {})
+    // fresh 4M × 4 = 16; cached 1M × 1 = 1; out 1.5M × 12 = 18
+    expect(b.total).toBeCloseTo(35, 6)
+    expect(b.lines[0].label).toContain('My fine-tune')
+  })
+
+  it('migrated agents without customRates still calculate (normalize default)', () => {
+    const a = normalizeAgent({ id: 'x', name: 'x', modelId: 'custom', deployment: 'global' })
+    expect(a.customRates.input).toBeGreaterThan(0)
+    const b = calculateAgent({ ...a, cacheHitPct: 0 }, DEFAULT_TOOL_RATES, {})
+    expect(b.total).toBeGreaterThan(0)
+  })
 })
 
 describe('calculateAgent — workload modes and multi-agent', () => {

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { DEPLOYMENT_LABELS, HOSTED_TIERS, MODELS, getModel, type DeploymentType } from '../data/pricing'
+import { CUSTOM_MODEL_ID, DEPLOYMENT_LABELS, HOSTED_TIERS, MODELS, getModel, type DeploymentType } from '../data/pricing'
 import { effectiveRates, formatMoney, monthlySessions } from '../lib/calculator'
 import type { AgentBreakdown, AgentConfig } from '../lib/types'
+import { ModelCombobox } from './ModelCombobox'
 import { NumberField, SelectField, SliderField, Toggle } from './fields'
 
 export function AgentCard(props: {
@@ -20,6 +21,7 @@ export function AgentCard(props: {
     agent.memory.enabled || agent.logicApps.enabled || agent.hostedRuntime.enabled || agent.evalOverheadPct > 0,
   )
   const [showCompare, setShowCompare] = useState(false)
+  const isCustom = agent.modelId === CUSTOM_MODEL_ID
   const model = getModel(agent.modelId)
   const deployments = model ? (Object.keys(model.deployments) as DeploymentType[]) : []
   const runsMode = agent.workloadMode === 'runs'
@@ -127,9 +129,10 @@ export function AgentCard(props: {
       {open && (
         <div className="flex flex-col gap-5 p-4">
           <div className="grid grid-cols-2 gap-3">
-            <SelectField
+            <ModelCombobox
               label="Model"
               value={agent.modelId}
+              customName={agent.customRates.name}
               onChange={modelId => {
                 const m = getModel(modelId)
                 const dep = m && !m.deployments[agent.deployment]
@@ -137,25 +140,58 @@ export function AgentCard(props: {
                   : agent.deployment
                 set({ modelId, deployment: dep, useLongContext: false })
               }}
-            >
-              {[...new Set(MODELS.map(m => m.family))].map(family => (
-                <optgroup key={family} label={family}>
-                  {MODELS.filter(m => m.family === family).map(m => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Deployment type"
-              value={agent.deployment}
-              onChange={v => set({ deployment: v as DeploymentType })}
-            >
-              {deployments.map(d => (
-                <option key={d} value={d}>{DEPLOYMENT_LABELS[d]}</option>
-              ))}
-            </SelectField>
+            />
+            {!isCustom && (
+              <SelectField
+                label="Deployment type"
+                value={agent.deployment}
+                onChange={v => set({ deployment: v as DeploymentType })}
+              >
+                {deployments.map(d => (
+                  <option key={d} value={d}>{DEPLOYMENT_LABELS[d]}</option>
+                ))}
+              </SelectField>
+            )}
           </div>
+          {isCustom && (
+            <div className="-mt-2 rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+                  <span>Model name</span>
+                  <input
+                    className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-azure-500 focus:outline-none"
+                    value={agent.customRates.name}
+                    onChange={e => set({ customRates: { ...agent.customRates, name: e.target.value } })}
+                    placeholder="e.g. Cohere Command A"
+                  />
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <NumberField
+                    label="Input"
+                    value={agent.customRates.input}
+                    onChange={input => set({ customRates: { ...agent.customRates, input } })}
+                    step={0.05}
+                    suffix="$/1M"
+                  />
+                  <NumberField
+                    label="Cached in"
+                    value={agent.customRates.cachedInput ?? 0}
+                    onChange={cachedInput => set({ customRates: { ...agent.customRates, cachedInput } })}
+                    step={0.01}
+                    suffix="$/1M"
+                  />
+                  <NumberField
+                    label="Output"
+                    value={agent.customRates.output}
+                    onChange={output => set({ customRates: { ...agent.customRates, output } })}
+                    step={0.05}
+                    suffix="$/1M"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-slate-400">USD per 1M tokens — copy from the model's Azure Marketplace or provider pricing page.</p>
+            </div>
+          )}
           {model?.note && <p className="-mt-3 text-xs text-slate-400">{model.note}</p>}
           {model?.longContext && (
             <div className="-mt-2">
