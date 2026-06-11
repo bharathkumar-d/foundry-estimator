@@ -1,4 +1,4 @@
-import { getModel, type TokenRates, type ToolRates } from '../data/pricing'
+import { CUSTOM_MODEL_ID, getModel, type TokenRates, type ToolRates } from '../data/pricing'
 import type {
   AgentConfig,
   AgentBreakdown,
@@ -64,9 +64,14 @@ export function calculateAgent(
     monthlyTurns * agent.outputTokensPerTurn * callMultiplier +
     memTokens * (1 - MEMORY_INPUT_SHARE)
 
-  const useLong = agent.useLongContext && !!getModel(agent.modelId)?.longContext
-  const rates = effectiveRates(agent.modelId, agent.deployment, overrides, useLong)
-  const modelName = (getModel(agent.modelId)?.name ?? agent.modelId) + (useLong ? ' (long context)' : '')
+  const isCustom = agent.modelId === CUSTOM_MODEL_ID
+  const useLong = !isCustom && agent.useLongContext && !!getModel(agent.modelId)?.longContext
+  const rates = isCustom
+    ? { input: agent.customRates.input, cachedInput: agent.customRates.cachedInput, output: agent.customRates.output }
+    : effectiveRates(agent.modelId, agent.deployment, overrides, useLong)
+  const modelName = isCustom
+    ? agent.customRates.name || 'Custom model'
+    : (getModel(agent.modelId)?.name ?? agent.modelId) + (useLong ? ' (long context)' : '')
 
   if (rates) {
     const cachedRate = rates.cachedInput

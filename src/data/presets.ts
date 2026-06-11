@@ -13,6 +13,7 @@ type PresetPartial = Partial<Omit<AgentConfig, 'id'>> & Pick<AgentConfig, 'name'
 const make = (p: PresetPartial): Omit<AgentConfig, 'id'> => ({
   ...AGENT_DEFAULTS,
   ...p,
+  customRates: { ...AGENT_DEFAULTS.customRates, ...p.customRates },
   codeInterpreter: { ...AGENT_DEFAULTS.codeInterpreter, ...p.codeInterpreter },
   fileSearch: { ...AGENT_DEFAULTS.fileSearch, ...p.fileSearch },
   bingGrounding: { ...AGENT_DEFAULTS.bingGrounding, ...p.bingGrounding },

@@ -311,6 +311,9 @@ export const SERVICE_CATALOG: ServiceCatalogItem[] = [
   { id: 'apim-basic', name: 'API Management — Basic v2', unit: 'unit/month', defaultRate: 147.17, defaultQty: 1, note: 'Optional AI gateway' },
 ]
 
+/** Sentinel modelId for user-defined models priced via AgentConfig.customRates */
+export const CUSTOM_MODEL_ID = 'custom'
+
 export function getModel(id: string): ModelPricing | undefined {
   return MODELS.find(m => m.id === id)
 }

@@ -13,6 +13,7 @@ export const AGENT_DEFAULTS: Omit<AgentConfig, 'id' | 'name' | 'modelId' | 'depl
   cacheHitPct: 30,
   modelCallsPerTurn: 1,
   useLongContext: false,
+  customRates: { name: 'Custom model', input: 1, cachedInput: 0.1, output: 4 },
   codeInterpreter: { enabled: false, pctOfTurns: 0 },
   fileSearch: { enabled: false, pctOfTurns: 30, storageGB: 1 },
   bingGrounding: { enabled: false, pctOfTurns: 10 },
@@ -27,6 +28,7 @@ export function normalizeAgent(a: Partial<AgentConfig> & Pick<AgentConfig, 'id' 
   return {
     ...AGENT_DEFAULTS,
     ...a,
+    customRates: { ...AGENT_DEFAULTS.customRates, ...a.customRates },
     codeInterpreter: { ...AGENT_DEFAULTS.codeInterpreter, ...a.codeInterpreter },
     fileSearch: { ...AGENT_DEFAULTS.fileSearch, ...a.fileSearch },
     bingGrounding: { ...AGENT_DEFAULTS.bingGrounding, ...a.bingGrounding },

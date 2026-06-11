@@ -28,6 +28,8 @@ export interface AgentConfig {
   modelCallsPerTurn: number
   /** Bill at the model's long-context premium tier (if the model has one) */
   useLongContext: boolean
+  /** Rates used when modelId is CUSTOM_MODEL_ID — for models not in the curated catalog */
+  customRates: { name: string; input: number; cachedInput?: number; output: number }
   codeInterpreter: ToolUsage
   fileSearch: ToolUsage & { storageGB: number }
   bingGrounding: ToolUsage
