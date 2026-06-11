@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatMoney, formatQty } from '../lib/calculator'
-import { downloadCsv } from '../lib/export'
+import { downloadCsv, downloadJson } from '../lib/export'
 import { shareUrl } from '../lib/share'
 import type { Scenario, ScenarioBreakdown } from '../lib/types'
 
@@ -11,6 +11,17 @@ const CATEGORY_COLORS: Record<string, string> = {
   service: 'bg-amber-500',
 }
 
+const CURRENCY_PRESETS = [
+  { label: 'USD — $', symbol: '$', rate: 1 },
+  { label: 'EUR — €', symbol: '€', rate: 0.92 },
+  { label: 'GBP — £', symbol: '£', rate: 0.79 },
+  { label: 'INR — ₹', symbol: '₹', rate: 83.5 },
+  { label: 'JPY — ¥', symbol: '¥', rate: 157 },
+  { label: 'CAD — CA$', symbol: 'CA$', rate: 1.37 },
+  { label: 'AUD — A$', symbol: 'A$', rate: 1.54 },
+  { label: 'SGD — S$', symbol: 'S$', rate: 1.34 },
+]
+
 export function ResultsPanel(props: {
   scenario: Scenario
   breakdown: ScenarioBreakdown
@@ -18,7 +29,7 @@ export function ResultsPanel(props: {
 }) {
   const { breakdown: b, scenario } = props
   const [copied, setCopied] = useState(false)
-  const [showLines, setShowLines] = useState(false)
+  const [showLines, setShowLines] = useState(true)
 
   const fmt = (v: number) => formatMoney(v, scenario.currencySymbol, scenario.currencyRate)
 
@@ -44,6 +55,8 @@ export function ResultsPanel(props: {
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  const currentPresetSymbol = CURRENCY_PRESETS.find(p => p.symbol === scenario.currencySymbol && p.rate === scenario.currencyRate)?.symbol ?? ''
 
   return (
     <aside className="flex flex-col gap-4">
@@ -92,30 +105,59 @@ export function ResultsPanel(props: {
           <button
             type="button"
             onClick={() => downloadCsv(b)}
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            title="Download as CSV"
           >
-            Download CSV
+            CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadJson(b)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            title="Download as JSON"
+          >
+            JSON
           </button>
         </div>
 
-        <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-          <span>Currency:</span>
-          <input
-            className="w-10 rounded-md border border-slate-200 px-1.5 py-1 text-center focus:border-azure-500 focus:outline-none"
-            value={scenario.currencySymbol}
-            onChange={e => props.onCurrency(e.target.value || '$', scenario.currencyRate)}
-            aria-label="Currency symbol"
-          />
-          <span>1 USD =</span>
-          <input
-            type="number"
-            className="w-20 rounded-md border border-slate-200 px-1.5 py-1 tabular-nums focus:border-azure-500 focus:outline-none"
-            value={scenario.currencyRate}
-            min={0}
-            step={0.01}
-            onChange={e => props.onCurrency(scenario.currencySymbol, Number(e.target.value) || 1)}
-            aria-label="Currency conversion rate"
-          />
+        <div className="mt-3 flex flex-col gap-1.5 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0">Currency:</span>
+            <select
+              className="flex-1 rounded-md border border-slate-200 bg-white px-1.5 py-1 focus:border-azure-500 focus:outline-none"
+              value={currentPresetSymbol}
+              onChange={e => {
+                const p = CURRENCY_PRESETS.find(c => c.symbol === e.target.value)
+                if (p) props.onCurrency(p.symbol, p.rate)
+              }}
+              aria-label="Currency preset"
+            >
+              {!currentPresetSymbol && <option value="">Custom</option>}
+              {CURRENCY_PRESETS.map(p => (
+                <option key={p.symbol} value={p.symbol}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="shrink-0">Symbol:</span>
+            <input
+              className="w-12 rounded-md border border-slate-200 px-1.5 py-1 text-center focus:border-azure-500 focus:outline-none"
+              value={scenario.currencySymbol}
+              onChange={e => props.onCurrency(e.target.value || '$', scenario.currencyRate)}
+              aria-label="Currency symbol"
+            />
+            <span className="shrink-0">1 USD =</span>
+            <input
+              type="number"
+              className="w-20 rounded-md border border-slate-200 px-1.5 py-1 tabular-nums focus:border-azure-500 focus:outline-none"
+              value={scenario.currencyRate}
+              min={0}
+              step={0.01}
+              onChange={e => props.onCurrency(scenario.currencySymbol, Number(e.target.value) || 1)}
+              aria-label="Currency conversion rate"
+            />
+          </div>
+          <p className="text-slate-400">Preset rates are approximate — edit manually for accuracy.</p>
         </div>
       </section>
 
