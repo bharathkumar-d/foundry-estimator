@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-azure-50: #f0f6ff;
+  --color-azure-100: #dbeafe;
+  --color-azure-500: #0078d4;
+  --color-azure-600: #106ebe;
+  --color-azure-700: #005a9e;
+  --color-azure-900: #0b3a63;
+}
+
+body {
+  @apply bg-slate-100 text-slate-900 antialiased;
+}
